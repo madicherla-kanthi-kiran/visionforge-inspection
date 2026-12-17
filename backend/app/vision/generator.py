@@ -10,7 +10,7 @@ def _build_surface(surface_type: str, width: int, height: int, rng: np.random.Ge
         base[:, :] = (20, 62, 42)
         noise = rng.integers(-3, 4, size=(height, width, 3), dtype=np.int16)
         arr = np.clip(base.astype(np.int16) + noise, 0, 255).astype(np.uint8)
-        img = Image.fromarray(arr, mode="RGB")
+        img = Image.fromarray(arr)
         draw = ImageDraw.Draw(img)
         # Subtle copper trace lines (low contrast so clean passes QC)
         for y in range(28, height - 20, 38):
@@ -24,7 +24,7 @@ def _build_surface(surface_type: str, width: int, height: int, rng: np.random.Ge
         base[:, :] = (66, 76, 94)
         noise = rng.integers(-3, 4, size=(height, width, 3), dtype=np.int16)
         arr = np.clip(base.astype(np.int16) + noise, 0, 255).astype(np.uint8)
-        img = Image.fromarray(arr, mode="RGB")
+        img = Image.fromarray(arr)
         draw = ImageDraw.Draw(img)
         for y in range(30, height, 40):
             draw.line([(0, y), (width, y)], fill=(76, 86, 106), width=1)
@@ -104,7 +104,7 @@ def generate_sample_image(
 ) -> tuple[bytes, str, list[dict]]:
     rng = np.random.default_rng(seed)
     arr = _build_surface(surface_type, width, height, rng)
-    img = Image.fromarray(arr, mode="RGB")
+    img = Image.fromarray(arr)
     draw = ImageDraw.Draw(img)
 
     gt_boxes: list[dict] = []

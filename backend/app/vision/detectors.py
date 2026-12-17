@@ -183,7 +183,7 @@ def _render_heatmap_png(score_map: np.ndarray) -> str:
     g = np.clip((norm ** 2) * 180.0, 0, 255).astype(np.uint8)
     b = np.clip((1.0 - norm) * 90.0 + 30.0, 0, 255).astype(np.uint8)
     rgb = np.stack([r, g, b], axis=-1)
-    img = Image.fromarray(rgb, mode="RGB").resize((160, 120))
+    img = Image.fromarray(rgb).resize((160, 120))
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
