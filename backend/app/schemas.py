@@ -9,7 +9,7 @@ class StrictSchema(BaseModel):
 
 SurfaceType = Literal["pcb", "metal_plate", "wafer"]
 DefectType = Literal["clean", "scratch", "pit", "bridge", "mixed"]
-DetectorType = Literal["sobel_edge", "otsu_adaptive", "local_contrast"]
+DetectorType = Literal["sobel_edge", "otsu_adaptive", "local_contrast", "ensemble"]
 
 
 class BBox(BaseModel):
@@ -121,6 +121,33 @@ class BatchEvaluateResponse(BaseModel):
     best_f1: float
     confusion_matrix: dict[str, int]
     roc_curve: list[RocPoint]
+
+
+class BatchInspectRequest(StrictSchema):
+    surface_type: SurfaceType = "pcb"
+    detector: DetectorType = "ensemble"
+    threshold: float = Field(default=0.55, ge=0.05, le=0.95)
+    sample_count: int = Field(default=8, ge=2, le=24)
+    seed_start: int = Field(default=200, ge=0, le=100_000)
+
+
+class BatchInspectItem(BaseModel):
+    seed: int
+    defect_type: str
+    passed_qc: bool
+    detected_count: int
+    f1_score: float
+    latency_ms: float
+
+
+class BatchInspectResponse(BaseModel):
+    surface_type: str
+    detector: str
+    sample_count: int
+    passed_qc_count: int
+    avg_f1_score: float
+    throughput_fps: float
+    items: list[BatchInspectItem]
 
 
 class InspectionRunOut(BaseModel):

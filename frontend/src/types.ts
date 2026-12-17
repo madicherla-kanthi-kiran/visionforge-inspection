@@ -95,3 +95,22 @@ export interface AdminStats {
   avg_latency_ms: number;
   by_detector: Record<string, number>;
 }
+
+export interface BatchInspectItem {
+  seed: number;
+  defect_type: string;
+  passed_qc: boolean;
+  detected_count: number;
+  f1_score: number;
+  latency_ms: number;
+}
+
+export interface BatchInspectResponse {
+  surface_type: string;
+  detector: string;
+  sample_count: number;
+  passed_qc_count: number;
+  avg_f1_score: number;
+  throughput_fps: number;
+  items: BatchInspectItem[];
+}

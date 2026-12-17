@@ -16,6 +16,9 @@ from app.schemas import (
     BBox,
     BatchEvaluateRequest,
     BatchEvaluateResponse,
+    BatchInspectItem,
+    BatchInspectRequest,
+    BatchInspectResponse,
     CompareEntry,
     CompareRequest,
     CompareResponse,
@@ -151,7 +154,7 @@ async def inspect_upload(
     threshold: float = Form(default=0.55),
     surface_type: str = Form(default="custom_upload"),
 ) -> InspectionResponse:
-    if detector not in ("sobel_edge", "otsu_adaptive", "local_contrast"):
+    if detector not in ("sobel_edge", "otsu_adaptive", "local_contrast", "ensemble"):
         raise HTTPException(status_code=422, detail="Invalid detector name")
     if not (0.05 <= threshold <= 0.95):
         raise HTTPException(status_code=422, detail="Threshold must be between 0.05 and 0.95")
@@ -180,7 +183,7 @@ def compare_detectors(payload: CompareRequest) -> CompareResponse:
     gt_boxes = [b.model_dump() for b in payload.ground_truth_boxes]
     entries: list[CompareEntry] = []
 
-    for det in ("sobel_edge", "otsu_adaptive", "local_contrast"):
+    for det in ("sobel_edge", "otsu_adaptive", "local_contrast", "ensemble"):
         started = time.perf_counter()
         detections, _ = run_detector(rgb, detector=det, threshold=payload.threshold)
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
@@ -197,6 +200,57 @@ def compare_detectors(payload: CompareRequest) -> CompareResponse:
         )
 
     return CompareResponse(width=width, height=height, results=entries)
+
+
+@router.post("/inspect/batch", response_model=BatchInspectResponse)
+def batch_inspect(
+    payload: BatchInspectRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> BatchInspectResponse:
+    cycle = ["clean", "scratch", "pit", "bridge"]
+    items: list[BatchInspectItem] = []
+    t_total_start = time.perf_counter()
+    for i in range(payload.sample_count):
+        defect = cycle[i % len(cycle)]
+        seed = payload.seed_start + i
+        png_bytes, _, gt_boxes = generate_sample_image(
+            surface_type=payload.surface_type,
+            defect_type=defect,
+            seed=seed,
+        )
+        res = _execute_and_persist(
+            db=db,
+            raw_bytes=png_bytes,
+            detector=payload.detector,
+            threshold=payload.threshold,
+            surface_type=payload.surface_type,
+            defect_label=defect,
+            gt_boxes=gt_boxes,
+        )
+        if defect == "clean":
+            f1 = 1.0 if res.passed_qc else 0.0
+        else:
+            f1 = res.metrics.f1_score if res.metrics else 0.0
+        items.append(
+            BatchInspectItem(
+                seed=seed,
+                defect_type=defect,
+                passed_qc=res.passed_qc,
+                detected_count=res.detected_count,
+                f1_score=f1,
+                latency_ms=res.latency_ms,
+            )
+        )
+    total_s = max(1e-6, time.perf_counter() - t_total_start)
+    return BatchInspectResponse(
+        surface_type=payload.surface_type,
+        detector=payload.detector,
+        sample_count=len(items),
+        passed_qc_count=sum(1 for it in items if it.passed_qc),
+        avg_f1_score=round(sum(it.f1_score for it in items) / max(1, len(items)), 4),
+        throughput_fps=round(len(items) / total_s, 2),
+        items=items,
+    )
 
 
 @router.post("/metrics/evaluate", response_model=BatchEvaluateResponse)

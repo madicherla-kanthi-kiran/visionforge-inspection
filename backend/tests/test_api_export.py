@@ -38,7 +38,7 @@ def test_full_inspection_compare_history_and_csv_sanitization(client: TestClient
         },
     )
     assert compare_resp.status_code == 200
-    assert len(compare_resp.json()["results"]) == 3
+    assert len(compare_resp.json()["results"]) == 4
 
     roc_resp = client.post(
         "/api/metrics/evaluate",

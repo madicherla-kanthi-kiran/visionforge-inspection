@@ -189,14 +189,14 @@ def _render_heatmap_png(score_map: np.ndarray) -> str:
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-def run_detector(rgb: np.ndarray, detector: str, threshold: float = 0.55) -> tuple[list[dict], str]:
-    gray = 0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2]
-    local_bg = _box_blur_gray(gray, radius=11)
-    residual = np.abs(gray - local_bg)
-    color_diff = np.max(rgb, axis=2) - np.min(rgb, axis=2)
-    bg_color = _box_blur_gray(color_diff, radius=11)
-    chroma_resid = np.abs(color_diff - bg_color)
-
+def _run_single_detector(
+    rgb: np.ndarray,
+    gray: np.ndarray,
+    residual: np.ndarray,
+    chroma_resid: np.ndarray,
+    detector: str,
+    threshold: float,
+) -> tuple[list[dict], np.ndarray]:
     if detector == "sobel_edge":
         smooth = _box_blur_gray(gray, radius=1)
         mag = _sobel_magnitude(smooth)
@@ -205,7 +205,7 @@ def run_detector(rgb: np.ndarray, detector: str, threshold: float = 0.55) -> tup
         cutoff = max(0.20, 0.95 - threshold * 0.72)
         mask = score_map >= cutoff
         boxes = _extract_components(mask, score_map, min_area=20)
-        return boxes, _render_heatmap_png(score_map)
+        return boxes, score_map
 
     if detector == "otsu_adaptive":
         signal = np.clip(residual * 2.2 + chroma_resid * 1.1, 0, 255)
@@ -214,7 +214,7 @@ def run_detector(rgb: np.ndarray, detector: str, threshold: float = 0.55) -> tup
         score_map = np.clip(signal / max(1.0, otsu_t * scale), 0.0, 1.0)
         mask = signal >= (otsu_t * scale)
         boxes = _extract_components(mask, score_map, min_area=24)
-        return boxes, _render_heatmap_png(score_map)
+        return boxes, score_map
 
     if detector == "local_contrast":
         med = float(np.median(residual))
@@ -224,6 +224,74 @@ def run_detector(rgb: np.ndarray, detector: str, threshold: float = 0.55) -> tup
         score_map = np.clip(z_map / max(1.0, z_cutoff * 1.4), 0.0, 1.0)
         mask = z_map >= z_cutoff
         boxes = _extract_components(mask, score_map, min_area=22)
-        return boxes, _render_heatmap_png(score_map)
+        return boxes, score_map
 
     raise ValueError(f"Unknown detector: {detector}")
+
+
+def _fuse_ensemble_boxes(all_boxes: list[list[dict]], min_votes: int = 2) -> list[dict]:
+    """Consensus NMS fusion across multiple independent detectors."""
+    candidates: list[tuple[int, dict]] = []
+    for det_idx, boxes in enumerate(all_boxes):
+        for box in boxes:
+            candidates.append((det_idx, box))
+    if not candidates:
+        return []
+
+    used: set[int] = set()
+    fused: list[dict] = []
+    for i, (src_i, box_i) in enumerate(candidates):
+        if i in used:
+            continue
+        cluster = [(src_i, box_i)]
+        used.add(i)
+        for j in range(i + 1, len(candidates)):
+            if j in used:
+                continue
+            src_j, box_j = candidates[j]
+            if box_iou(box_i, box_j) >= 0.20:
+                cluster.append((src_j, box_j))
+                used.add(j)
+        distinct_voters = len({src for src, _ in cluster})
+        max_conf = max(b["score"] for _, b in cluster)
+        if distinct_voters >= min_votes or max_conf >= 0.90:
+            x1 = min(b["x"] for _, b in cluster)
+            y1 = min(b["y"] for _, b in cluster)
+            x2 = max(b["x"] + b["w"] for _, b in cluster)
+            y2 = max(b["y"] + b["h"] for _, b in cluster)
+            best_label = max((b for _, b in cluster), key=lambda b: b["score"])["label"]
+            fused.append(
+                {
+                    "x": x1,
+                    "y": y1,
+                    "w": x2 - x1,
+                    "h": y2 - y1,
+                    "label": best_label,
+                    "score": round(sum(b["score"] for _, b in cluster) / len(cluster), 3),
+                }
+            )
+    fused.sort(key=lambda b: b["score"], reverse=True)
+    return fused[:25]
+
+
+def run_detector(rgb: np.ndarray, detector: str, threshold: float = 0.55) -> tuple[list[dict], str]:
+    gray = 0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2]
+    local_bg = _box_blur_gray(gray, radius=11)
+    residual = np.abs(gray - local_bg)
+    color_diff = np.max(rgb, axis=2) - np.min(rgb, axis=2)
+    bg_color = _box_blur_gray(color_diff, radius=11)
+    chroma_resid = np.abs(color_diff - bg_color)
+
+    if detector == "ensemble":
+        all_boxes: list[list[dict]] = []
+        maps: list[np.ndarray] = []
+        for base_det in ("sobel_edge", "otsu_adaptive", "local_contrast"):
+            boxes, smap = _run_single_detector(rgb, gray, residual, chroma_resid, base_det, threshold)
+            all_boxes.append(boxes)
+            maps.append(smap)
+        fused = _fuse_ensemble_boxes(all_boxes, min_votes=2)
+        blended_map = np.mean(np.stack(maps, axis=0), axis=0)
+        return fused, _render_heatmap_png(blended_map)
+
+    boxes, score_map = _run_single_detector(rgb, gray, residual, chroma_resid, detector, threshold)
+    return boxes, _render_heatmap_png(score_map)

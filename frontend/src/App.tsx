@@ -6,6 +6,7 @@ import { RocChart } from "./components/RocChart";
 import type {
   AdminStats,
   BatchEvaluateResponse,
+  BatchInspectResponse,
   CompareEntry,
   HistoryRun,
   InspectionResponse,
@@ -28,6 +29,7 @@ export function App() {
   const [result, setResult] = useState<InspectionResponse | null>(null);
   const [compareResults, setCompareResults] = useState<CompareEntry[]>([]);
   const [batchEval, setBatchEval] = useState<BatchEvaluateResponse | null>(null);
+  const [batchRun, setBatchRun] = useState<BatchInspectResponse | null>(null);
   const [history, setHistory] = useState<HistoryRun[]>([]);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [busy, setBusy] = useState(false);
@@ -156,7 +158,7 @@ export function App() {
               {id === "inspect"
                 ? "Inspect & Annotate"
                 : id === "compare"
-                ? "Compare 3 Detectors"
+                ? "Compare Detectors"
                 : id === "metrics"
                 ? "ROC & Confusion"
                 : `History (${history.length})`}
@@ -206,6 +208,7 @@ export function App() {
             <label>
               Detector:{" "}
               <select className="select" value={detector} onChange={(e) => setDetector(e.target.value)}>
+                <option value="ensemble">Ensemble Consensus (3-Way NMS)</option>
                 <option value="sobel_edge">Sobel Gradient</option>
                 <option value="otsu_adaptive">Otsu Adaptive</option>
                 <option value="local_contrast">Local Contrast MAD</option>
@@ -243,10 +246,31 @@ export function App() {
               New Seed ({seed})
             </button>
             <button type="button" className="btn" disabled={busy || !sample} onClick={runCompare}>
-              Compare All 3
+              Compare All 4
             </button>
             <button type="button" className="btn" disabled={busy} onClick={runBatchMetrics}>
               Run 12-Sample ROC Eval
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={async () => {
+                setError(null);
+                setBusy(true);
+                try {
+                  const res = await api.runBatchInspect(surface, detector, threshold, 8);
+                  setBatchRun(res);
+                  await refreshHistory();
+                  setTab("history");
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Batch run failed");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Run 8-Frame Batch QC
             </button>
             <label className="btn">
               Upload PNG/JPG
@@ -385,6 +409,24 @@ export function App() {
 
         {tab === "history" && (
           <section className="panel">
+            {batchRun && (
+              <div className="kpi-grid" style={{ marginBottom: 14 }}>
+                <div className="kpi-card">
+                  <div className="kpi-label">Batch Throughput</div>
+                  <div className="kpi-value">{batchRun.throughput_fps} FPS</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Batch Mean F1</div>
+                  <div className="kpi-value">{batchRun.avg_f1_score.toFixed(2)}</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">QC Pass / Total</div>
+                  <div className="kpi-value">
+                    {batchRun.passed_qc_count}/{batchRun.sample_count}
+                  </div>
+                </div>
+              </div>
+            )}
             {stats && (
               <div className="kpi-grid">
                 <div className="kpi-card">

@@ -1,6 +1,7 @@
 import type {
   AdminStats,
   BatchEvaluateResponse,
+  BatchInspectResponse,
   BBox,
   CompareEntry,
   HistoryRun,
@@ -77,6 +78,12 @@ export const api = {
 
   getHistory: (detector?: string) =>
     request<HistoryRun[]>(`/api/history${detector ? `?detector=${encodeURIComponent(detector)}` : ""}`),
+
+  runBatchInspect: (surface_type: string, detector: string, threshold: number, sample_count = 8) =>
+    request<BatchInspectResponse>("/api/inspect/batch", {
+      method: "POST",
+      body: JSON.stringify({ surface_type, detector, threshold, sample_count, seed_start: 200 }),
+    }),
 
   getAdminStats: () => request<AdminStats>("/api/admin/stats"),
 };
