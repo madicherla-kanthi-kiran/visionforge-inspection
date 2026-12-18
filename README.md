@@ -1,7 +1,7 @@
 # VisionForge — Industrial Computer Vision Inspection Platform
 
 <p>
-  <a href="https://github.com/rockingkanthi12345-cell/visionforge-inspection/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/rockingkanthi12345-cell/visionforge-inspection/ci.yml?branch=main&style=flat-square&logo=github" alt="CI Status"></a>
+  <a href="https://github.com/madicherla-kanthi-kiran/visionforge-inspection/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/madicherla-kanthi-kiran/visionforge-inspection/ci.yml?branch=main&style=flat-square&logo=github" alt="CI Status"></a>
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.12">
   <img src="https://img.shields.io/badge/NumPy-Pure%20CV-013243?style=flat-square&logo=numpy&logoColor=white" alt="NumPy CV">
   <img src="https://img.shields.io/badge/React-18%20TypeScript-3178C6?style=flat-square&logo=react&logoColor=white" alt="React TS">
