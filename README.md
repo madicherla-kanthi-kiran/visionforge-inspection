@@ -21,9 +21,32 @@ Automated optical inspection (AOI) and quantitative computer-vision benchmark wo
 - [ADR-001: Deterministic Pure-NumPy AOI & Ensemble Consensus](docs/adr/001-deterministic-aoi-detectors.md)
 - [Security Policy](SECURITY.md)
 
+## Architecture
+
+```mermaid
+flowchart LR
+    Gen[Synthetic defect generator] --> Img[Surface image]
+    Upload[Uploaded image, validated] --> Img
+    Img --> Det[NumPy detectors: Sobel / Otsu / local contrast]
+    Det --> Ens[IoU consensus ensemble] --> Boxes[Defect boxes]
+    Boxes --> Metrics[Precision / recall / F1 / IoU / ROC AUC]
+    API[FastAPI] --> Det
+    UI[React 18 + TypeScript] --> API
+```
+
 ## Quick Start & Verification
 ```bash
 cd backend && pip install -r requirements.txt && pytest -v
 python scripts/benchmark_cv.py
 cd frontend && npm install && npm run build
+```
+
+## Repository layout
+
+```text
+backend/    FastAPI inspection API (NumPy detectors, metrics) + pytest suite
+frontend/   React 18 + TypeScript inspection UI (Vite)
+scripts/    computer-vision benchmark
+deploy/     nginx configuration
+docs/       architecture overview and ADRs
 ```
